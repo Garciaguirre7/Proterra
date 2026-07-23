@@ -1,0 +1,707 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>PROTERRA · Campo</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"/>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<style>
+  :root{
+    --bg-deep:#071428; --bg-panel:#0F2A4A; --bg-panel-2:#122F52; --line:#1C3A5E;
+    --red:#D62828; --white:#F5F7FA; --muted:#7C93B3; --ok:#3ECF8E; --warn:#E8B33D;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  html,body{
+    margin:0; padding:0; height:100%;
+    background:radial-gradient(circle at 50% 0%, #0d2440 0%, var(--bg-deep) 60%);
+    color:var(--white);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    overflow-x:hidden;
+  }
+  .mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;}
+  .wrap{
+    min-height:100vh; display:flex; flex-direction:column;
+    padding:env(safe-area-inset-top,0) 16px calc(env(safe-area-inset-bottom,0) + 16px);
+    max-width:480px; margin:0 auto;
+  }
+  header{display:flex; align-items:center; justify-content:space-between; padding:14px 2px 8px;}
+  .brand{display:flex; flex-direction:column; line-height:1.1;}
+  .brand .name{font-weight:800; letter-spacing:.14em; font-size:13px; color:var(--white);}
+  .brand .sub{font-size:10px; letter-spacing:.12em; color:var(--muted); margin-top:3px;}
+  .status{display:flex; align-items:center; gap:6px; font-size:11px; color:var(--muted);}
+  .dot{width:8px; height:8px; border-radius:50%; background:var(--muted); transition:background .3s;}
+  .dot.ok{background:var(--ok); box-shadow:0 0 8px var(--ok);}
+  .dot.warn{background:var(--warn); box-shadow:0 0 8px var(--warn);}
+
+  /* Tabs */
+  .tabs{display:flex; gap:6px; margin:4px 0 12px;}
+  .tab-btn{
+    flex:1; background:var(--bg-panel-2); border:1px solid var(--line); color:var(--muted);
+    padding:11px 4px; border-radius:10px; font-size:10.5px; font-weight:800; letter-spacing:.06em;
+  }
+  .tab-btn.active{background:var(--red); color:#fff; border-color:var(--red);}
+  .tab-panel{display:none;}
+  .tab-panel.active{display:block;}
+
+  .compass-stage{position:relative; aspect-ratio:1/1; margin:10px auto 6px; width:min(78vw,340px);}
+  svg#dial{width:100%; height:100%; transition:transform .12s linear;}
+  .needle-fixed{position:absolute; inset:0; display:flex; align-items:flex-start; justify-content:center; pointer-events:none;}
+  .needle-fixed svg{width:14%; margin-top:2%;}
+  .heading-readout{text-align:center; margin-top:2px;}
+  .heading-readout .deg{font-size:44px; font-weight:700; letter-spacing:.01em;}
+  .heading-readout .deg span{font-size:20px; color:var(--muted); font-weight:600;}
+  .heading-readout .card{font-size:13px; color:var(--red); letter-spacing:.2em; font-weight:700; margin-top:-4px;}
+
+  .panel{
+    background:linear-gradient(180deg,var(--bg-panel-2),var(--bg-panel));
+    border:1px solid var(--line); border-radius:14px; padding:14px 16px; margin-top:14px;
+  }
+  .panel + .panel{margin-top:10px;}
+  .panel-title{font-size:10px; letter-spacing:.14em; color:var(--muted); font-weight:700; margin-bottom:10px; display:flex; justify-content:space-between;}
+  .row{display:flex; justify-content:space-between; align-items:baseline; padding:7px 0; border-top:1px solid rgba(255,255,255,.06);}
+  .row:first-of-type{border-top:none;}
+  .row .label{font-size:11px; color:var(--muted); letter-spacing:.04em;}
+  .row .value{font-size:16px; font-weight:600; text-align:right;}
+  .row .value.small{font-size:12px; color:var(--muted); font-weight:500;}
+
+  .btn{display:block; width:100%; margin-top:14px; background:var(--red); color:var(--white); border:none;
+    padding:13px; border-radius:12px; font-size:14px; font-weight:700; letter-spacing:.03em;}
+  .btn:active{opacity:.85;}
+  .btn.secondary{background:var(--bg-panel-2); border:1px solid var(--line); color:var(--white);}
+  .btn-row{display:flex; gap:8px; margin-top:12px;}
+  .btn-row .btn{margin-top:0; flex:1; font-size:11.5px; padding:11px 4px;}
+  .hint{font-size:11px; color:var(--muted); text-align:center; margin-top:10px; line-height:1.5;}
+  .footer{text-align:center; font-size:10px; color:var(--muted); letter-spacing:.1em; margin-top:18px; opacity:.6;}
+
+  #mapEl{width:100%; height:300px; border-radius:12px; margin-top:2px; border:1px solid var(--line); background:#0a1d33;}
+  .leaflet-container{background:#0a1d33; font-family:inherit;}
+  .map-hint{font-size:10.5px; color:var(--muted); margin-top:8px; text-align:center; line-height:1.5;}
+  .pin-current{width:16px; height:16px; border-radius:50%; background:var(--ok); border:2px solid #fff; box-shadow:0 0 0 4px rgba(62,207,142,.25);}
+  .pin-pt{
+    width:22px; height:22px; border-radius:50%; background:var(--red); border:2px solid #fff;
+    color:#fff; font-size:11px; font-weight:800; display:flex; align-items:center; justify-content:center;
+    box-shadow:0 1px 3px rgba(0,0,0,.5);
+  }
+
+  .layer-toggle, .mode-toggle{display:flex; gap:6px; margin-bottom:10px;}
+  .seg-btn{
+    flex:1; background:#0b2340; border:1px solid var(--line); color:var(--muted);
+    padding:9px 4px; border-radius:9px; font-size:10.5px; font-weight:700; letter-spacing:.03em;
+  }
+  .seg-btn.active{background:var(--red); border-color:var(--red); color:#fff;}
+
+  .pt-list-row{
+    display:flex; justify-content:space-between; align-items:center;
+    padding:8px 0; border-top:1px solid rgba(255,255,255,.06); font-size:11.5px;
+  }
+  .pt-list-row:first-of-type{border-top:none;}
+  .pt-list-row .pt-coords{color:var(--muted); font-size:10.5px; line-height:1.5;}
+  .pt-list-row .pt-num{
+    width:22px; height:22px; border-radius:50%; background:var(--red); color:#fff;
+    font-size:11px; font-weight:800; display:flex; align-items:center; justify-content:center; flex-shrink:0;
+  }
+  .pt-del{background:none; border:none; color:var(--muted); font-size:18px; padding:0 6px;}
+
+  .edge-label{
+    background:rgba(7,20,40,.88); border:1px solid var(--red); color:#fff;
+    font-size:10px; font-weight:700; padding:2px 6px; border-radius:6px; white-space:nowrap;
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  }
+
+  .conv-input-row{display:flex; gap:8px; margin-bottom:12px;}
+  .conv-input-row input[type=number]{
+    flex:1; min-width:0; background:#0b2340; border:1px solid var(--line); color:var(--white);
+    border-radius:10px; padding:10px 12px; font-size:16px; font-weight:600;
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  }
+  .conv-input-row select{background:#0b2340; border:1px solid var(--line); color:var(--white);
+    border-radius:10px; padding:10px 8px; font-size:12px; font-weight:600; max-width:38%;}
+  .conv-results .row.active{background:rgba(214,40,40,.10); border-radius:8px; padding-left:6px; padding-right:6px;}
+
+  /* Fullscreen map mode */
+  body.fullscreen-map header, body.fullscreen-map .tabs, body.fullscreen-map .footer{display:none !important;}
+  body.fullscreen-map .wrap{padding:0; max-width:none; height:100vh;}
+  body.fullscreen-map #tab-map{display:block !important; position:fixed; inset:0; z-index:400;}
+  body.fullscreen-map .map-panel-wrap{
+    position:fixed; inset:0; border-radius:0; border:none; padding:0; margin:0; background:#0a1d33;
+  }
+  body.fullscreen-map #mapEl{height:100vh; border-radius:0; border:none;}
+  body.fullscreen-map .fs-enter-btn{display:none;}
+
+  .fs-exit-btn{
+    display:none; position:fixed; top:calc(env(safe-area-inset-top,0) + 10px); right:10px; z-index:600;
+    width:38px; height:38px; border-radius:50%; background:rgba(7,20,40,.85); border:1px solid var(--line);
+    color:var(--white); font-size:18px; font-weight:700; line-height:36px; text-align:center; padding:0;
+  }
+  body.fullscreen-map .fs-exit-btn{display:block;}
+
+  .fs-enter-btn{
+    position:absolute; top:8px; right:8px; z-index:450;
+    background:rgba(7,20,40,.75); border:1px solid var(--line); color:var(--white);
+    border-radius:8px; padding:6px 10px; font-size:10.5px; font-weight:700;
+  }
+
+  .map-controls{display:flex; flex-direction:column; gap:6px;}
+  body.fullscreen-map .map-controls{
+    position:fixed; top:calc(env(safe-area-inset-top,0) + 56px); left:10px; right:56px; z-index:450;
+  }
+  body.fullscreen-map .map-controls .seg-btn{background:rgba(11,35,64,.9);}
+  .map-controls .layer-toggle, .map-controls .mode-toggle{margin-bottom:0;}
+
+  .fs-only-block{display:none;}
+  body.fullscreen-map .fs-only-block{display:block;}
+
+  .map-info-panel{margin-top:14px;}
+  body.fullscreen-map .map-info-panel{
+    position:fixed; left:0; right:0; bottom:0; z-index:450; margin-top:0;
+    background:linear-gradient(180deg,rgba(18,47,82,.55),rgba(7,20,40,.97) 22%);
+    border-top:1px solid var(--line); border-radius:16px 16px 0 0;
+    padding:8px 16px calc(env(safe-area-inset-bottom,0) + 14px);
+    max-height:40vh; overflow-y:auto;
+  }
+  body.fullscreen-map .map-info-panel .map-hint{margin-top:0;}
+  .sheet-handle{
+    width:36px; height:4px; background:var(--muted); opacity:.5; border-radius:2px; margin:2px auto 10px;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div class="brand">
+      <div class="name">PROTERRA</div>
+      <div class="sub">HERRAMIENTAS DE CAMPO</div>
+    </div>
+    <div class="status">
+      <span id="gpsDot" class="dot"></span>
+      <span id="gpsStatus">GPS</span>
+    </div>
+  </header>
+
+  <nav class="tabs">
+    <button class="tab-btn active" data-tab="ref">REFERENCIACIÓN</button>
+    <button class="tab-btn" data-tab="map">MAPA</button>
+    <button class="tab-btn" data-tab="conv">CONVERSIÓN</button>
+  </nav>
+
+  <!-- ===================== TAB: REFERENCIACIÓN ===================== -->
+  <div class="tab-panel active" id="tab-ref">
+
+    <div class="compass-stage">
+      <svg id="dial" viewBox="0 0 300 300">
+        <defs>
+          <radialGradient id="ringFade" cx="50%" cy="50%" r="50%">
+            <stop offset="70%" stop-color="#0F2A4A"/>
+            <stop offset="100%" stop-color="#071428"/>
+          </radialGradient>
+        </defs>
+        <circle cx="150" cy="150" r="145" fill="url(#ringFade)" stroke="#1C3A5E" stroke-width="1"/>
+        <circle cx="150" cy="150" r="118" fill="none" stroke="#1C3A5E" stroke-width="1"/>
+        <circle cx="150" cy="150" r="90" fill="none" stroke="#1C3A5E" stroke-width="1"/>
+        <circle cx="150" cy="150" r="62" fill="none" stroke="#173254" stroke-width="1"/>
+        <text x="150" y="172" text-anchor="middle" font-size="90" font-weight="800"
+              fill="#12314F" font-family="-apple-system,Helvetica,Arial,sans-serif">P</text>
+        <g id="ticks" stroke="#3E6690" stroke-width="2"></g>
+        <g id="cardinals" font-family="-apple-system,Helvetica,Arial,sans-serif" font-weight="800" fill="#F5F7FA" text-anchor="middle"></g>
+      </svg>
+      <div class="needle-fixed">
+        <svg viewBox="0 0 40 200"><polygon points="20,0 30,55 20,42 10,55" fill="#D62828"/></svg>
+      </div>
+    </div>
+
+    <div class="heading-readout">
+      <div class="deg"><span id="headingVal">--</span><span>°</span></div>
+      <div class="card" id="headingCard">SIN DATOS</div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-title"><span>COORDENADAS GEOGRÁFICAS</span><span>WGS84</span></div>
+      <div class="row"><span class="label">Latitud</span><span class="value mono" id="lat">—</span></div>
+      <div class="row"><span class="label">Longitud</span><span class="value mono" id="lon">—</span></div>
+      <div class="row"><span class="label">Precisión</span><span class="value small mono" id="acc">—</span></div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-title"><span>LAMBERT EL SALVADOR</span><span>SIRGAS 2007</span></div>
+      <div class="row"><span class="label">Este (X)</span><span class="value mono" id="lx">—</span></div>
+      <div class="row"><span class="label">Norte (Y)</span><span class="value mono" id="ly">—</span></div>
+    </div>
+
+    <button class="btn" id="startBtn">ACTIVAR BRÚJULA Y GPS</button>
+    <div class="hint" id="hint">Toca el botón y acepta los permisos de ubicación y orientación. Mantén el teléfono plano y aléjate de imanes o metal para mejor precisión.</div>
+    <div class="panel" id="debugPanel" style="display:none;">
+      <div class="panel-title"><span>DIAGNÓSTICO</span></div>
+      <div id="debugLog" class="mono" style="font-size:11px; line-height:1.6; color:var(--muted); white-space:pre-wrap;"></div>
+    </div>
+  </div>
+
+  <!-- ===================== TAB: MAPA ===================== -->
+  <div class="tab-panel" id="tab-map">
+
+    <button class="fs-exit-btn" id="fsExitBtn">✕</button>
+
+    <div class="map-controls">
+      <div class="layer-toggle">
+        <button class="seg-btn active" id="layerSatBtn">ESRI SAT</button>
+        <button class="seg-btn" id="layerGoogleBtn">GOOGLE SAT</button>
+        <button class="seg-btn" id="layerStreetBtn">CALLES</button>
+      </div>
+      <div class="mode-toggle">
+        <button class="seg-btn active" data-mode="punto">PUNTOS</button>
+        <button class="seg-btn" data-mode="linea">LÍNEA</button>
+        <button class="seg-btn" data-mode="poligono">ÁREA</button>
+      </div>
+    </div>
+
+    <div class="panel map-panel-wrap" style="padding:6px; position:relative;">
+      <button class="fs-enter-btn" id="fsEnterBtn">⛶ PANTALLA COMPLETA</button>
+      <div id="mapEl"></div>
+    </div>
+
+    <div class="map-info-panel" id="mapInfoPanel">
+      <div class="sheet-handle fs-only-block"></div>
+      <div class="map-hint" id="mapModeHint">Modo puntos: toca el mapa para marcar cuantos puntos quieras. Arrastra cualquier punto para moverlo.</div>
+
+      <div class="panel" id="statsPanel" style="display:none;">
+        <div class="panel-title"><span id="statsTitle">RESULTADO</span></div>
+        <div class="row" id="statsRow1"></div>
+        <div class="row" id="statsRow2" style="display:none;"></div>
+      </div>
+
+      <div class="panel" id="ptListPanel" style="display:none;">
+        <div class="panel-title"><span>PUNTOS TOMADOS</span><span id="ptCount">0</span></div>
+        <div id="ptList"></div>
+      </div>
+
+      <div class="btn-row">
+        <button class="btn secondary" id="undoBtn">DESHACER</button>
+        <button class="btn secondary" id="clearBtn">LIMPIAR</button>
+        <button class="btn secondary" id="exportBtn">EXPORTAR CSV</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================== TAB: CONVERSIÓN ===================== -->
+  <div class="tab-panel" id="tab-conv">
+    <div class="panel">
+      <div class="panel-title"><span>CONVERSOR DE LONGITUD</span></div>
+      <div class="conv-input-row">
+        <input type="number" id="lenInput" inputmode="decimal" value="1" step="any">
+        <select id="lenUnit"></select>
+      </div>
+      <div class="conv-results" id="lenResults"></div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-title"><span>CONVERSOR DE ÁREA</span></div>
+      <div class="conv-input-row">
+        <input type="number" id="areaInput" inputmode="decimal" value="1" step="any">
+        <select id="areaUnit"></select>
+      </div>
+      <div class="conv-results" id="areaResults"></div>
+    </div>
+  </div>
+
+  <div class="footer">PV-0024-2021 · CARLOS · PROTERRA</div>
+</div>
+
+<script>
+// ================= SVG dial construction =================
+const ticksG = document.getElementById('ticks');
+const cardG = document.getElementById('cardinals');
+const cx=150, cy=150, rOuter=145, rInner=128, rInnerMajor=118, labelR=100;
+const cardinals = [{a:0,label:'N',color:'#D62828'},{a:90,label:'E',color:'#F5F7FA'},{a:180,label:'S',color:'#F5F7FA'},{a:270,label:'O',color:'#F5F7FA'}];
+for(let a=0; a<360; a+=15){
+  const major = a % 90 === 0;
+  const rIn = major ? rInnerMajor : rInner;
+  const rad = (a-90) * Math.PI/180;
+  const x1 = cx + rOuter*Math.cos(rad), y1 = cy + rOuter*Math.sin(rad);
+  const x2 = cx + rIn*Math.cos(rad), y2 = cy + rIn*Math.sin(rad);
+  const line = document.createElementNS('http://www.w3.org/2000/svg','line');
+  line.setAttribute('x1',x1); line.setAttribute('y1',y1); line.setAttribute('x2',x2); line.setAttribute('y2',y2);
+  line.setAttribute('stroke-width', major? 3:1.5);
+  line.setAttribute('stroke', major? '#7C93B3':'#3E6690');
+  ticksG.appendChild(line);
+}
+cardinals.forEach(c=>{
+  const rad = (c.a-90) * Math.PI/180;
+  const x = cx + labelR*Math.cos(rad), y = cy + labelR*Math.sin(rad);
+  const t = document.createElementNS('http://www.w3.org/2000/svg','text');
+  t.setAttribute('x',x); t.setAttribute('y', y+8);
+  t.setAttribute('font-size', c.label==='N' ? 26:20);
+  t.setAttribute('fill', c.color);
+  t.textContent = c.label;
+  cardG.appendChild(t);
+});
+
+// ================= Lambert Conformal Conic 1SP: SIRGAS 2007 / El Salvador =================
+const A = 6378137.0;
+const F_FLAT = 1/298.257222101;
+const E2 = 2*F_FLAT - F_FLAT*F_FLAT;
+const E = Math.sqrt(E2);
+const PHI0 = (13 + 47/60) * Math.PI/180;
+const LON0 = -89 * Math.PI/180;
+const K0 = 0.99996704;
+const FE = 500000.0;
+const FN = 295809.184;
+function tFunc(phi){ return Math.tan(Math.PI/4 - phi/2) / Math.pow((1 - E*Math.sin(phi))/(1 + E*Math.sin(phi)), E/2); }
+function mFunc(phi){ return Math.cos(phi)/Math.sqrt(1 - E2*Math.sin(phi)*Math.sin(phi)); }
+const N_ = Math.sin(PHI0);
+const T0 = tFunc(PHI0);
+const FF = mFunc(PHI0)/(N_*Math.pow(T0,N_));
+const RHO0 = A*K0*FF*Math.pow(T0,N_);
+function toLambert(latDeg, lonDeg){
+  const phi = latDeg*Math.PI/180, lambda = lonDeg*Math.PI/180;
+  const t = tFunc(phi);
+  const rho = A*K0*FF*Math.pow(t,N_);
+  const theta = N_*(lambda - LON0);
+  return {x: FE + rho*Math.sin(theta), y: FN + RHO0 - rho*Math.cos(theta)};
+}
+function fmtDMS(deg, isLat){
+  const dir = isLat ? (deg>=0?'N':'S') : (deg>=0?'E':'O');
+  const abs = Math.abs(deg), d = Math.floor(abs), mFull = (abs-d)*60, m = Math.floor(mFull), s = ((mFull-m)*60).toFixed(2);
+  return `${d}°${m}'${s}" ${dir}`;
+}
+
+// ================= Tabs =================
+const tabButtons = document.querySelectorAll('.tab-btn');
+tabButtons.forEach(btn=>{
+  btn.addEventListener('click', ()=>{
+    tabButtons.forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active');
+    document.querySelectorAll('.tab-panel').forEach(p=>p.classList.remove('active'));
+    document.getElementById('tab-'+btn.dataset.tab).classList.add('active');
+    if (btn.dataset.tab === 'map'){
+      if (!map) initMap();
+      setTimeout(()=>{ map.invalidateSize(); }, 50);
+    }
+  });
+});
+
+// ================= DOM refs (Referenciación) =================
+const latEl=document.getElementById('lat'), lonEl=document.getElementById('lon'), accEl=document.getElementById('acc'),
+      lxEl=document.getElementById('lx'), lyEl=document.getElementById('ly'), gpsDot=document.getElementById('gpsDot'),
+      gpsStatus=document.getElementById('gpsStatus'), dial=document.getElementById('dial'),
+      headingVal=document.getElementById('headingVal'), headingCard=document.getElementById('headingCard'),
+      startBtn=document.getElementById('startBtn'), hint=document.getElementById('hint');
+
+let lastLat=null, lastLon=null;
+function onPosition(pos){
+  const {latitude, longitude, accuracy} = pos.coords;
+  lastLat=latitude; lastLon=longitude;
+  latEl.textContent = fmtDMS(latitude, true);
+  lonEl.textContent = fmtDMS(longitude, false);
+  accEl.textContent = `± ${accuracy.toFixed(1)} m`;
+  const {x,y} = toLambert(latitude, longitude);
+  lxEl.textContent = x.toFixed(2) + ' m';
+  lyEl.textContent = y.toFixed(2) + ' m';
+  gpsDot.className = 'dot ' + (accuracy<15 ? 'ok':'warn');
+  gpsStatus.textContent = accuracy<15 ? 'GPS FIJO' : 'GPS BUSCANDO';
+  if (map) updateMapPosition(latitude, longitude);
+}
+const debugPanel = document.getElementById('debugPanel');
+const debugLog = document.getElementById('debugLog');
+function log(msg){ debugPanel.style.display='block'; debugLog.textContent += msg + '\n'; }
+const errMsgs = {1:'PERMISO DENEGADO (bloqueaste la ubicación en el navegador)',2:'POSICIÓN NO DISPONIBLE (revisa que el GPS esté encendido)',3:'TIEMPO AGOTADO (sin señal GPS, intenta al aire libre)'};
+function onPosError(err){
+  gpsDot.className='dot warn'; gpsStatus.textContent='SIN GPS';
+  log('❌ Geolocalización: ' + (errMsgs[err.code] || err.message || 'error desconocido'));
+}
+const cardLabels = ['N','NE','E','SE','S','SO','O','NO'];
+let orientationEventsSeen = 0;
+function onOrientation(e){
+  orientationEventsSeen++;
+  let heading = null;
+  if (typeof e.webkitCompassHeading === 'number'){ heading = e.webkitCompassHeading; }
+  else if (e.alpha !== null){ heading = 360 - e.alpha; }
+  if (heading === null) return;
+  heading = (heading + 360) % 360;
+  dial.style.transform = `rotate(${-heading}deg)`;
+  headingVal.textContent = Math.round(heading);
+  headingCard.textContent = cardLabels[Math.round(heading/45) % 8];
+}
+async function start(){
+  debugLog.textContent = '';
+  hint.textContent = 'Solicitando permisos…';
+  log('Iniciando…');
+  log('URL actual: ' + window.location.href);
+  log('¿Corriendo dentro de un iframe?: ' + (window.self !== window.top));
+  log('navigator.geolocation existe: ' + !!navigator.geolocation);
+  try{
+    if (navigator.permissions && navigator.permissions.query){
+      const permStatus = await navigator.permissions.query({name:'geolocation'});
+      log('Permiso de ubicación reportado: ' + permStatus.state.toUpperCase());
+    }
+  }catch(err){ log('❌ Error consultando permissions API: ' + err.message); }
+  try{
+    if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function'){
+      log('Pidiendo permiso de orientación (iOS)…');
+      const r = await DeviceOrientationEvent.requestPermission();
+      log('Respuesta permiso orientación: ' + r);
+    } else { log('Este navegador no requiere permiso explícito de orientación.'); }
+  }catch(err){ log('❌ Error pidiendo permiso de orientación: ' + err.message); }
+  if ('ondeviceorientationabsolute' in window){
+    window.addEventListener('deviceorientationabsolute', onOrientation, true);
+  } else {
+    window.addEventListener('deviceorientation', onOrientation, true);
+  }
+  setTimeout(()=>{
+    log(orientationEventsSeen===0 ? '⚠️ No se recibió dato de orientación en 3s.' : ('✅ Sensor de orientación respondiendo (' + orientationEventsSeen + ' lecturas).'));
+  }, 3000);
+  if (navigator.geolocation){
+    log('Solicitando ubicación…');
+    navigator.geolocation.getCurrentPosition((pos)=>{ log('✅ Ubicación obtenida.'); onPosition(pos); }, onPosError, {enableHighAccuracy:true, timeout:15000, maximumAge:0});
+    navigator.geolocation.watchPosition(onPosition, onPosError, {enableHighAccuracy:true, maximumAge:1000, timeout:15000});
+  } else { log('❌ Este navegador no soporta geolocalización.'); }
+  hint.textContent='Revisa el diagnóstico abajo. Calibra moviendo el teléfono en forma de "8" si la brújula parece inestable.';
+}
+startBtn.addEventListener('click', start);
+startBtn.textContent = 'ACTIVAR / REINTENTAR';
+
+document.getElementById('fsEnterBtn').addEventListener('click', ()=>{
+  document.body.classList.add('fullscreen-map');
+  setTimeout(()=>{ if(map) map.invalidateSize(); }, 60);
+});
+document.getElementById('fsExitBtn').addEventListener('click', ()=>{
+  document.body.classList.remove('fullscreen-map');
+  setTimeout(()=>{ if(map) map.invalidateSize(); }, 60);
+});
+
+// ================= MAPA =================
+let map, currentMarker, satLayer, googleLayer, streetLayer, pathLayer;
+let mode = 'punto';
+let points = []; // {lat,lon,x,y,marker}
+let edgeLabels = [];
+
+function initMap(){
+  map = L.map('mapEl', {zoomControl:true, attributionControl:true}).setView([13.7, -88.9], 8);
+  satLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+    maxZoom:19, attribution:'Tiles &copy; Esri'
+  }).addTo(map);
+  googleLayer = L.tileLayer('https://{s}.google.com/vt/lyrs=s&x={x}&y={y}&z={z}', {
+    subdomains:['mt0','mt1','mt2','mt3'], maxZoom:20, attribution:'Imágenes &copy; Google (uso no oficial)'
+  });
+  streetLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom:19, attribution:'&copy; OpenStreetMap'
+  });
+  if (lastLat !== null) updateMapPosition(lastLat, lastLon);
+  map.on('click', function(e){ addPoint(e.latlng.lat, e.latlng.lng); });
+}
+function updateMapPosition(lat, lon){
+  if (!currentMarker){
+    const icon = L.divIcon({className:'', html:'<div class="pin-current"></div>', iconSize:[16,16], iconAnchor:[8,8]});
+    currentMarker = L.marker([lat,lon], {icon}).addTo(map);
+    map.setView([lat,lon], 17);
+  } else {
+    currentMarker.setLatLng([lat,lon]);
+  }
+}
+function setActiveLayerBtn(id){
+  ['layerSatBtn','layerGoogleBtn','layerStreetBtn'].forEach(btnId=>{
+    document.getElementById(btnId).classList.toggle('active', btnId===id);
+  });
+}
+document.getElementById('layerSatBtn').addEventListener('click', function(){
+  googleLayer.remove(); streetLayer.remove(); satLayer.addTo(map);
+  setActiveLayerBtn('layerSatBtn');
+});
+document.getElementById('layerGoogleBtn').addEventListener('click', function(){
+  satLayer.remove(); streetLayer.remove(); googleLayer.addTo(map);
+  setActiveLayerBtn('layerGoogleBtn');
+});
+document.getElementById('layerStreetBtn').addEventListener('click', function(){
+  satLayer.remove(); googleLayer.remove(); streetLayer.addTo(map);
+  setActiveLayerBtn('layerStreetBtn');
+});
+
+const modeHints = {
+  punto:'Modo puntos: toca el mapa para marcar cuantos puntos quieras.',
+  linea:'Modo línea: toca para agregar vértices en orden; se calcula la distancia total.',
+  poligono:'Modo área: toca para agregar vértices del polígono (mínimo 3); se calcula el área y el perímetro.'
+};
+document.querySelectorAll('.mode-toggle .seg-btn').forEach(btn=>{
+  btn.addEventListener('click', function(){
+    document.querySelectorAll('.mode-toggle .seg-btn').forEach(b=>b.classList.remove('active'));
+    this.classList.add('active');
+    mode = this.dataset.mode;
+    document.getElementById('mapModeHint').textContent = modeHints[mode];
+    redraw();
+  });
+});
+
+function addPoint(lat, lon){
+  const {x,y} = toLambert(lat, lon);
+  const point = {lat,lon,x,y,marker:null};
+  const idx = points.length + 1;
+  const icon = L.divIcon({className:'', html:'<div class="pin-pt">'+idx+'</div>', iconSize:[22,22], iconAnchor:[11,11]});
+  const marker = L.marker([lat,lon], {icon, draggable:true}).addTo(map);
+  point.marker = marker;
+  marker.on('drag', function(){
+    const ll = marker.getLatLng();
+    point.lat = ll.lat; point.lon = ll.lng;
+    const proj = toLambert(ll.lat, ll.lng);
+    point.x = proj.x; point.y = proj.y;
+    if (pathLayer){
+      pathLayer.setLatLngs(points.map(p=>[p.lat,p.lon]));
+    }
+    drawEdgeLabels();
+  });
+  marker.on('dragend', function(){
+    renderStats();
+    renderPtList();
+  });
+  points.push(point);
+  redraw();
+}
+function clearEdgeLabels(){
+  edgeLabels.forEach(m=>map.removeLayer(m));
+  edgeLabels = [];
+}
+function drawEdgeLabels(){
+  clearEdgeLabels();
+  const n = points.length;
+  if (n < 2 || mode === 'punto') return;
+  const segCount = (mode === 'poligono' && n > 2) ? n : n - 1;
+  for (let i=0; i<segCount; i++){
+    const a = points[i], b = points[(i+1) % n];
+    const distM = Math.hypot(b.x - a.x, b.y - a.y);
+    const midLat = (a.lat + b.lat) / 2, midLon = (a.lon + b.lon) / 2;
+    const label = L.marker([midLat, midLon], {
+      icon: L.divIcon({className:'', html:'<div class="edge-label">'+distM.toFixed(2)+' m</div>', iconSize:[74,20], iconAnchor:[37,10]}),
+      interactive:false
+    }).addTo(map);
+    edgeLabels.push(label);
+  }
+}
+function redraw(){
+  points.forEach((p,i)=>{
+    p.marker.setIcon(L.divIcon({className:'', html:'<div class="pin-pt">'+(i+1)+'</div>', iconSize:[22,22], iconAnchor:[11,11]}));
+  });
+  if (pathLayer){ map.removeLayer(pathLayer); pathLayer=null; }
+  const latlngs = points.map(p=>[p.lat,p.lon]);
+  if (mode==='linea' && latlngs.length>1){
+    pathLayer = L.polyline(latlngs, {color:'#D62828', weight:3}).addTo(map);
+  } else if (mode==='poligono' && latlngs.length>2){
+    pathLayer = L.polygon(latlngs, {color:'#D62828', weight:3, fillColor:'#D62828', fillOpacity:.18}).addTo(map);
+  } else if (mode==='poligono' && latlngs.length>1){
+    pathLayer = L.polyline(latlngs, {color:'#D62828', weight:3, dashArray:'6,6'}).addTo(map);
+  }
+  drawEdgeLabels();
+  renderStats();
+  renderPtList();
+}
+function lineLength(pts){
+  let d=0; for(let i=0;i<pts.length-1;i++){ d += Math.hypot(pts[i+1].x-pts[i].x, pts[i+1].y-pts[i].y); } return d;
+}
+function polygonArea(pts){
+  let a=0; for(let i=0;i<pts.length;i++){ const j=(i+1)%pts.length; a += pts[i].x*pts[j].y - pts[j].x*pts[i].y; } return Math.abs(a/2);
+}
+const statsPanel = document.getElementById('statsPanel');
+function renderStats(){
+  const row1 = document.getElementById('statsRow1'), row2 = document.getElementById('statsRow2');
+  if (mode==='linea' && points.length>1){
+    statsPanel.style.display='block';
+    document.getElementById('statsTitle').textContent = 'DISTANCIA TOTAL';
+    const d = lineLength(points);
+    row1.innerHTML = `<span class="label">Metros</span><span class="value mono">${d.toFixed(2)} m</span>`;
+    row2.style.display='flex';
+    row2.innerHTML = `<span class="label">Varas</span><span class="value mono">${(d/0.836).toFixed(2)} v</span>`;
+  } else if (mode==='poligono' && points.length>2){
+    statsPanel.style.display='block';
+    document.getElementById('statsTitle').textContent = 'ÁREA Y PERÍMETRO';
+    const areaM2 = polygonArea(points);
+    const perim = lineLength(points) + Math.hypot(points[0].x-points[points.length-1].x, points[0].y-points[points.length-1].y);
+    row1.innerHTML = `<span class="label">Área</span><span class="value mono">${areaM2.toLocaleString('es-SV',{maximumFractionDigits:2})} m² · ${(areaM2/6988.96).toFixed(4)} mz</span>`;
+    row2.style.display='flex';
+    row2.innerHTML = `<span class="label">Perímetro</span><span class="value mono">${perim.toFixed(2)} m</span>`;
+  } else {
+    statsPanel.style.display='none';
+  }
+}
+function renderPtList(){
+  const listPanel = document.getElementById('ptListPanel');
+  const list = document.getElementById('ptList');
+  document.getElementById('ptCount').textContent = points.length;
+  if (points.length===0){ listPanel.style.display='none'; return; }
+  listPanel.style.display='block';
+  list.innerHTML='';
+  points.forEach((p,i)=>{
+    const row = document.createElement('div');
+    row.className='pt-list-row';
+    row.innerHTML = `<div class="pt-num">${i+1}</div>
+      <div class="pt-coords mono">${fmtDMS(p.lat,true)} / ${fmtDMS(p.lon,false)}<br>X:${p.x.toFixed(2)} Y:${p.y.toFixed(2)}</div>
+      <button class="pt-del" data-i="${i}">×</button>`;
+    list.appendChild(row);
+  });
+  list.querySelectorAll('.pt-del').forEach(btn=>{
+    btn.addEventListener('click', ()=>{ removePoint(parseInt(btn.dataset.i)); });
+  });
+}
+function removePoint(i){
+  map.removeLayer(points[i].marker);
+  points.splice(i,1);
+  redraw();
+}
+document.getElementById('undoBtn').addEventListener('click', ()=>{
+  if (points.length===0) return;
+  removePoint(points.length-1);
+});
+document.getElementById('clearBtn').addEventListener('click', ()=>{
+  points.forEach(p=>map.removeLayer(p.marker));
+  points=[];
+  redraw();
+});
+document.getElementById('exportBtn').addEventListener('click', ()=>{
+  if (points.length===0){ alert('No hay puntos para exportar.'); return; }
+  let csv = 'punto,latitud,longitud,este_x,norte_y\n';
+  points.forEach((p,i)=>{ csv += `${i+1},${p.lat.toFixed(8)},${p.lon.toFixed(8)},${p.x.toFixed(3)},${p.y.toFixed(3)}\n`; });
+  const blob = new Blob([csv], {type:'text/csv'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = 'proterra_puntos.csv';
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+});
+
+// ================= CONVERSORES =================
+const lenUnits = {
+  metros:{label:'Metros', factor:1}, kilometros:{label:'Kilómetros', factor:1000},
+  varas:{label:'Varas (SV)', factor:0.836}, yardas:{label:'Yardas', factor:0.9144},
+  pies:{label:'Pies', factor:0.3048}, pulgadas:{label:'Pulgadas', factor:0.0254},
+  millas:{label:'Millas', factor:1609.344},
+};
+const areaUnits = {
+  metros2:{label:'Metros²', factor:1}, varas2:{label:'Varas² (SV)', factor:0.698896},
+  yardas2:{label:'Yardas²', factor:0.83612736}, areas:{label:'Áreas', factor:100},
+  centiareas:{label:'Centiáreas', factor:1}, hectareas:{label:'Hectáreas', factor:10000},
+  acres:{label:'Acres', factor:4046.8564224}, manzanas:{label:'Manzanas (SV)', factor:6988.96},
+  tareas:{label:'Tareas (SV)', factor:436.81}, caballerias:{label:'Caballerías', factor:447200},
+};
+function buildConverter(unitMap, inputId, selectId, resultsId){
+  const input = document.getElementById(inputId), select = document.getElementById(selectId), results = document.getElementById(resultsId);
+  Object.keys(unitMap).forEach(key=>{
+    const opt = document.createElement('option'); opt.value=key; opt.textContent=unitMap[key].label; select.appendChild(opt);
+  });
+  select.value = Object.keys(unitMap)[0];
+  function render(){
+    const val = parseFloat(input.value); results.innerHTML='';
+    if (isNaN(val)) return;
+    const fromKey = select.value, base = val * unitMap[fromKey].factor;
+    Object.keys(unitMap).forEach(key=>{
+      const out = base / unitMap[key].factor;
+      const row = document.createElement('div');
+      row.className = 'row' + (key===fromKey ? ' active':'');
+      const decimals = out >= 1000 ? 2 : (out >= 1 ? 4 : 6);
+      row.innerHTML = `<span class="label">${unitMap[key].label}</span><span class="value mono">${out.toLocaleString('es-SV',{maximumFractionDigits:decimals})}</span>`;
+      results.appendChild(row);
+    });
+  }
+  input.addEventListener('input', render); select.addEventListener('change', render); render();
+}
+buildConverter(lenUnits, 'lenInput', 'lenUnit', 'lenResults');
+buildConverter(areaUnits, 'areaInput', 'areaUnit', 'areaResults');
+</script>
+</body>
+</html>
